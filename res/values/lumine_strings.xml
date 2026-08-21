@@ -361,4 +361,62 @@
     <string name="doze_on_charge_summary">Show time and info all the time when charging</string>
     <string name="doze_on_charge_category">Charging options</string>
 
+    <!-- Navigation bar hint & Gesture navbar -->
+    <string name="show_navbar_hint_title">Navigation bar</string>
+    <string name="show_navbar_hint_summary">Show navigation hint bar at the bottom of the screen</string>
+    <string name="gesture_navbar_auto_hide_title">Auto-hide navigation hint</string>
+    <string name="gesture_navbar_auto_hide_summary">Automatically hide the navigation hint after a short period of inactivity</string>
+    <string name="gesture_navbar_length_title">Gesture bar length</string>
+    <string name="gesture_navbar_radius_title">Gesture bar thickness</string>
+    <string name="short_label">Short</string>
+    <string name="long_label">Long</string>
+    <string name="thin_label">Thin</string>
+    <string name="thick_label">Thick</string>
+
+    <!-- Back gesture customization -->
+    <string name="back_height_title">Back gesture height</string>
+    <string name="back_height_summary">Screen height valid for back swipe</string>
+    <string name="back_height_low_label">Low</string>
+    <string name="back_height_high_label">Full</string>
+    <string name="back_gesture_arrow_title">Back gesture animation</string>
+    <string name="back_gesture_arrow_summary">Show animation when triggering back gesture</string>
+    <string name="show_back_gesture_background_title">Show back gesture background</string>
+    <string name="show_back_gesture_background_summary">Display a background when performing back gestures</string>
+    <string name="back_gesture_haptic_title">Back gesture haptics</string>
+    <string name="back_gesture_haptic_summary">Vibrate when triggering back gesture</string>
+    <string name="show_ime_space_title">Show IME space</string>
+    <string name="show_ime_space_summary">Display space beneath keyboard in navigation bar</string>
+
+    <!-- Actions -->
+    <string name="navbar_actions_category_title">Actions</string>
+    <string name="navbar_corner_long_swipe_title">Bottom corner swipe up</string>
+    <string name="navbar_edge_long_swipe_title">Edge long swipe</string>
+
+    <!-- Hardware Keys Actions -->
+    <string name="hardware_keys_action_nothing">No action</string>
+    <string name="hardware_keys_action_menu">Open/close menu</string>
+    <string name="hardware_keys_action_app_switch">Recent apps switcher</string>
+    <string name="hardware_keys_action_search">Search assistant</string>
+    <string name="hardware_keys_action_voice_search">Voice search</string>
+    <string name="hardware_keys_action_in_app_search">In-app search</string>
+    <string name="hardware_keys_action_launch_camera">Launch camera</string>
+    <string name="hardware_keys_action_sleep">Turn screen off</string>
+    <string name="hardware_keys_action_last_app">Last app</string>
+    <string name="hardware_keys_action_split_screen">Split screen</string>
+    <string name="hardware_keys_action_kill_app">Kill foreground app</string>
+    <string name="hardware_keys_action_play_pause_music">Play/pause music</string>
+    <string name="hardware_keys_action_torch">Toggle flashlight</string>
+    <string name="hardware_keys_action_screenshot">Take screenshot</string>
+    <string name="hardware_keys_action_partial_screenshot">Partial screenshot</string>
+    <string name="hardware_keys_action_volume_panel">Volume panel</string>
+    <string name="hardware_keys_action_clear_all_notifications">Clear all notifications</string>
+    <string name="hardware_keys_action_notifications">Notification panel</string>
+    <string name="hardware_keys_action_qs_panel">Quick settings panel</string>
+    <string name="hardware_keys_action_ringer_modes">Cycle ringer modes</string>
+    <string name="hardware_keys_action_ambient_display">Ambient display</string>
+    <string name="hardware_keys_action_system_popup">System icons popup</string>
+
+    <!-- Easter Egg -->
+    <string name="gesture_navigation_settings_footer_body">crafted with ❤ by @Yukuia\n\nTo adjust how sensitive the back gesture is, choose how close to the edge of the screen you need to swipe to trigger the Back gesture.</string>
+
 </resources>

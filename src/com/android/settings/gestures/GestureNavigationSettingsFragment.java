@@ -16,14 +16,23 @@
 
 package com.android.settings.gestures;
 
+import static com.android.internal.util.luminedroid.DeviceKeysConstants.Action;
+
 import android.app.settings.SettingsEnums;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.os.Bundle;
+import android.os.UserHandle;
+import android.os.Vibrator;
 import android.provider.Settings;
 import android.view.WindowManager;
+
+import androidx.preference.ListPreference;
+import androidx.preference.Preference;
+import androidx.preference.SwitchPreferenceCompat;
 
 import com.android.settings.R;
 import com.android.settings.dashboard.DashboardFragment;
@@ -34,13 +43,15 @@ import com.android.settingslib.widget.ButtonPreference;
 import com.android.settingslib.widget.SliderPreference;
 
 import java.text.NumberFormat;
+import java.util.List;
 import java.util.Locale;
 
 /**
  * A fragment to include all the settings related to Gesture Navigation mode.
  */
 @SearchIndexable(forTarget = SearchIndexable.ALL & ~SearchIndexable.ARC)
-public class GestureNavigationSettingsFragment extends DashboardFragment {
+public class GestureNavigationSettingsFragment extends DashboardFragment implements
+        Preference.OnPreferenceChangeListener {
 
     public static final String TAG = "GestureNavigationSettingsFragment";
 
@@ -48,10 +59,18 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
             "com.android.settings.GESTURE_NAVIGATION_SETTINGS";
     static final String ACTION_GESTURE_SANDBOX = "com.android.quickstep.action.GESTURE_SANDBOX";
 
+    private static final String GESTURE_HINT_KEY = "navigation_bar_hint";
     private static final String LEFT_EDGE_SEEKBAR_KEY = "gesture_left_back_sensitivity";
     private static final String RIGHT_EDGE_SEEKBAR_KEY = "gesture_right_back_sensitivity";
     private static final String GESTURE_TUTORIAL_KEY = "assistant_gesture_navigation_tutorial";
-    final Intent mLaunchTutorialIntent =  new Intent(ACTION_GESTURE_SANDBOX)
+    private static final String GESTURE_NAVBAR_LENGTH_KEY = "gesture_navbar_length_preference";
+    private static final String GESTURE_BACK_HEIGHT_KEY = "gesture_back_height";
+    private static final String GESTURE_NAVBAR_HEIGHT_MODE_KEY = "gesture_navbar_height_preference";
+    private static final String KEY_CORNER_LONG_SWIPE = "navigation_bar_corner_long_swipe";
+    private static final String KEY_EDGE_LONG_SWIPE = "navigation_bar_edge_long_swipe";
+    private static final String KEY_GESTURE_HAPTIC = "back_gesture_haptic";
+
+    final Intent mLaunchTutorialIntent = new Intent(ACTION_GESTURE_SANDBOX)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra("use_tutorial_menu", true);
 
@@ -60,6 +79,13 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
 
     private float[] mBackGestureInsetScales;
     private float mDefaultBackGestureInset;
+
+    private ListPreference mCornerLongSwipeAction;
+    private ListPreference mEdgeLongSwipeAction;
+
+    private float[] mBackGestureHeightScales = { 0f, 1f, 2f, 3f };
+    private int mCurrentRightWidth;
+    private int mCurrentLeftWidth;
 
     public GestureNavigationSettingsFragment() {
         super();
@@ -77,7 +103,9 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         super.onCreatePreferences(savedInstanceState, rootKey);
 
-        final Resources res = getActivity().getResources();
+        final Resources res = getResources();
+        final ContentResolver resolver = getContext().getContentResolver();
+
         mDefaultBackGestureInset = res.getDimensionPixelSize(
                 com.android.internal.R.dimen.config_backGestureInset);
         mBackGestureInsetScales = getFloatArray(res.obtainTypedArray(
@@ -85,7 +113,33 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
 
         initSliderPreference(LEFT_EDGE_SEEKBAR_KEY);
         initSliderPreference(RIGHT_EDGE_SEEKBAR_KEY);
+        initSliderPreference(GESTURE_BACK_HEIGHT_KEY);
         initTutorialButton();
+
+        initGestureNavbarLengthPreference();
+        initGestureNavbarHeightPreference();
+
+        Action cornerLongSwipeAction = Action.fromSettings(resolver,
+                Settings.System.KEY_CORNER_LONG_SWIPE_ACTION,
+                Action.SYSTEM_POPUP);
+        Action edgeLongSwipeAction = Action.fromSettings(resolver,
+                Settings.System.KEY_EDGE_LONG_SWIPE_ACTION,
+                Action.NOTHING);
+
+        // Corner swipe up gesture
+        mCornerLongSwipeAction = initList(KEY_CORNER_LONG_SWIPE, cornerLongSwipeAction);
+
+        // Edge long swipe gesture
+        mEdgeLongSwipeAction = initList(KEY_EDGE_LONG_SWIPE, edgeLongSwipeAction);
+
+        Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        boolean hapticAvailable = vibrator != null && vibrator.hasVibrator();
+        if (!hapticAvailable) {
+            Preference gestureHaptic = getPreferenceScreen().findPreference(KEY_GESTURE_HAPTIC);
+            if (gestureHaptic != null) {
+                getPreferenceScreen().removePreference(gestureHaptic);
+            }
+        }
     }
 
     @Override
@@ -110,7 +164,6 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
 
     @Override
     public int getHelpResource() {
-        // TODO(b/146001201): Replace with gesture navigation help page when ready.
         return R.string.help_uri_default;
     }
 
@@ -120,8 +173,43 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
     }
 
     @Override
+    public boolean onPreferenceChange(Preference preference, Object newValue) {
+        if (preference == mCornerLongSwipeAction) {
+            handleListChange((ListPreference) preference, newValue,
+                    Settings.System.KEY_CORNER_LONG_SWIPE_ACTION);
+            return true;
+        } else if (preference == mEdgeLongSwipeAction) {
+            handleListChange((ListPreference) preference, newValue,
+                    Settings.System.KEY_EDGE_LONG_SWIPE_ACTION);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
     public int getMetricsCategory() {
         return SettingsEnums.SETTINGS_GESTURE_NAV_BACK_SENSITIVITY_DLG;
+    }
+
+    private ListPreference initList(String key, Action value) {
+        return initList(key, value.ordinal());
+    }
+
+    private ListPreference initList(String key, int value) {
+        ListPreference list = (ListPreference) getPreferenceScreen().findPreference(key);
+        if (list == null) return null;
+        list.setValue(Integer.toString(value));
+        list.setSummary(list.getEntry());
+        list.setOnPreferenceChangeListener(this);
+        return list;
+    }
+
+    private void handleListChange(ListPreference pref, Object newValue, String setting) {
+        String value = (String) newValue;
+        int index = pref.findIndexOfValue(value);
+        pref.setSummary(pref.getEntries()[index]);
+        Settings.System.putIntForUser(getContentResolver(), setting,
+                Integer.valueOf(value), UserHandle.USER_CURRENT);
     }
 
     private void initTutorialButton() {
@@ -146,21 +234,57 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
 
     private void initSliderPreference(final String key) {
         final SliderPreference pref = getPreferenceScreen().findPreference(key);
+        if (pref == null) return;
         pref.setUpdatesContinuously(true);
         pref.setHapticFeedbackMode(SeekBarPreference.HAPTIC_FEEDBACK_MODE_ON_TICKS);
         pref.setSliderIncrement(1);
 
-        final String settingsKey = key == LEFT_EDGE_SEEKBAR_KEY
-                ? Settings.Secure.BACK_GESTURE_INSET_SCALE_LEFT
-                : Settings.Secure.BACK_GESTURE_INSET_SCALE_RIGHT;
-        final float initScale = Settings.Secure.getFloat(
-                getContext().getContentResolver(), settingsKey, 1.0f);
+        String settingsKey;
+        float initScale = 0;
 
-        // Find the closest value to initScale
+        switch (key) {
+            case LEFT_EDGE_SEEKBAR_KEY:
+                settingsKey = Settings.Secure.BACK_GESTURE_INSET_SCALE_LEFT;
+                break;
+            case RIGHT_EDGE_SEEKBAR_KEY:
+                settingsKey = Settings.Secure.BACK_GESTURE_INSET_SCALE_RIGHT;
+                break;
+            case GESTURE_BACK_HEIGHT_KEY:
+                settingsKey = Settings.System.BACK_GESTURE_HEIGHT;
+                break;
+            default:
+                settingsKey = "";
+                break;
+        }
+
+        if (!settingsKey.isEmpty()) {
+            if (key != GESTURE_BACK_HEIGHT_KEY) {
+                initScale = Settings.Secure.getFloatForUser(
+                        getContext().getContentResolver(),
+                        settingsKey, 1.0f, UserHandle.USER_CURRENT);
+            } else {
+                initScale = Settings.System.getIntForUser(
+                        getContext().getContentResolver(),
+                        settingsKey, 0, UserHandle.USER_CURRENT);
+            }
+        }
+
+        float currentWidthScale = Settings.Secure.getFloatForUser(
+                getContext().getContentResolver(),
+                Settings.Secure.BACK_GESTURE_INSET_SCALE_RIGHT, 1.0f, UserHandle.USER_CURRENT);
+        mCurrentRightWidth = (int) (mDefaultBackGestureInset * currentWidthScale);
+        currentWidthScale = Settings.Secure.getFloatForUser(
+                getContext().getContentResolver(),
+                Settings.Secure.BACK_GESTURE_INSET_SCALE_LEFT, 1.0f, UserHandle.USER_CURRENT);
+        mCurrentLeftWidth = (int) (mDefaultBackGestureInset * currentWidthScale);
+
+        float[] scales = (key == GESTURE_BACK_HEIGHT_KEY)
+                ? mBackGestureHeightScales : mBackGestureInsetScales;
+
         float minDistance = Float.MAX_VALUE;
-        int minDistanceIndex = -1;
-        for (int i = 0; i < mBackGestureInsetScales.length; i++) {
-            float d = Math.abs(mBackGestureInsetScales[i] - initScale);
+        int minDistanceIndex = 0;
+        for (int i = 0; i < scales.length; i++) {
+            float d = Math.abs(scales[i] - initScale);
             if (d < minDistance) {
                 minDistance = d;
                 minDistanceIndex = i;
@@ -169,11 +293,63 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
         pref.setValue(minDistanceIndex);
         pref.setSliderStateDescription(formatStateDescription(pref, minDistanceIndex));
         pref.setOnPreferenceChangeListener((p, v) -> {
-            final int width = (int) (mDefaultBackGestureInset * mBackGestureInsetScales[(int) v]);
-            mIndicatorView.setIndicatorWidth(width, key == LEFT_EDGE_SEEKBAR_KEY);
-            final float scale = mBackGestureInsetScales[(int) v];
-            Settings.Secure.putFloat(getContext().getContentResolver(), settingsKey, scale);
-            pref.setSliderStateDescription(formatStateDescription(pref, (int) v));
+            int progress = (int) v;
+            if (key != GESTURE_BACK_HEIGHT_KEY) {
+                final int width = (int) (mDefaultBackGestureInset * mBackGestureInsetScales[progress]);
+                mIndicatorView.setIndicatorWidth(width, key == LEFT_EDGE_SEEKBAR_KEY);
+                if (key == LEFT_EDGE_SEEKBAR_KEY) {
+                    mCurrentLeftWidth = width;
+                } else {
+                    mCurrentRightWidth = width;
+                }
+                final float scale = mBackGestureInsetScales[progress];
+                Settings.Secure.putFloatForUser(getContext().getContentResolver(),
+                        settingsKey, scale, UserHandle.USER_CURRENT);
+            } else {
+                final int heightScale = (int) (mBackGestureHeightScales[progress]);
+                mIndicatorView.setIndicatorHeightScale(heightScale);
+                mWindowManager.removeView(mIndicatorView);
+                mWindowManager.addView(mIndicatorView, mIndicatorView.getLayoutParams(
+                        getActivity().getWindow().getAttributes()));
+                mIndicatorView.setIndicatorWidth(mCurrentRightWidth, false);
+                mIndicatorView.setIndicatorWidth(mCurrentLeftWidth, true);
+                final float scale = mBackGestureHeightScales[progress];
+                Settings.System.putIntForUser(getContext().getContentResolver(),
+                        settingsKey, (int) scale, UserHandle.USER_CURRENT);
+            }
+            pref.setSliderStateDescription(formatStateDescription(pref, progress));
+            return true;
+        });
+    }
+
+    private void initGestureNavbarLengthPreference() {
+        final SliderPreference pref = getPreferenceScreen().findPreference(GESTURE_NAVBAR_LENGTH_KEY);
+        if (pref == null) return;
+        pref.setUpdatesContinuously(true);
+        pref.setHapticFeedbackMode(SeekBarPreference.HAPTIC_FEEDBACK_MODE_ON_TICKS);
+        pref.setSliderIncrement(1);
+        pref.setValue(Settings.System.getIntForUser(
+                getContext().getContentResolver(), Settings.System.GESTURE_NAVBAR_LENGTH_MODE,
+                1, UserHandle.USER_CURRENT));
+        pref.setOnPreferenceChangeListener((p, v) -> {
+            Settings.System.putIntForUser(getContext().getContentResolver(),
+                    Settings.System.GESTURE_NAVBAR_LENGTH_MODE, (int) v, UserHandle.USER_CURRENT);
+            return true;
+        });
+    }
+
+    private void initGestureNavbarHeightPreference() {
+        final SliderPreference pref = getPreferenceScreen().findPreference(GESTURE_NAVBAR_HEIGHT_MODE_KEY);
+        if (pref == null) return;
+        pref.setUpdatesContinuously(true);
+        pref.setHapticFeedbackMode(SeekBarPreference.HAPTIC_FEEDBACK_MODE_ON_TICKS);
+        pref.setSliderIncrement(1);
+        pref.setValue(Settings.System.getIntForUser(
+                getContext().getContentResolver(), Settings.System.GESTURE_NAVBAR_HEIGHT_MODE,
+                3, UserHandle.USER_CURRENT));
+        pref.setOnPreferenceChangeListener((p, v) -> {
+            Settings.System.putIntForUser(getContext().getContentResolver(),
+                    Settings.System.GESTURE_NAVBAR_HEIGHT_MODE, (int) v, UserHandle.USER_CURRENT);
             return true;
         });
     }
@@ -207,9 +383,20 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
             new BaseSearchIndexProvider(R.xml.gesture_navigation_settings) {
 
                 @Override
+                public List<String> getNonIndexableKeys(Context context) {
+                    List<String> keys = super.getNonIndexableKeys(context);
+
+                    Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+                    boolean hapticAvailable = vibrator != null && vibrator.hasVibrator();
+                    if (!hapticAvailable) {
+                        keys.add(KEY_GESTURE_HAPTIC);
+                    }
+                    return keys;
+                }
+
+                @Override
                 protected boolean isPageSearchEnabled(Context context) {
                     return SystemNavigationPreferenceController.isGestureAvailable(context);
                 }
             };
-
 }
